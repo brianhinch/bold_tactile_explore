@@ -144,6 +144,13 @@ def _dump_toml(data: dict, prefix: str = "") -> str:
     return out
 
 
+def save_config(cfg: UserConfig) -> None:
+    """Write config.toml. Comments in a hand-edited file are not kept."""
+    path = config_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(_dump_toml(cfg.model_dump()), encoding="utf-8")
+
+
 def load_config() -> UserConfig:
     """Read config.toml, creating it with defaults on first load."""
     path = config_path()

@@ -245,6 +245,25 @@ async def list_capabilities() -> str:
 
 
 @mcp.tool()
+async def set_printer(name: str, settings: dict[str, Any], make_default: bool = False) -> str:
+    """Add a printer or change one in the user's config. A new printer needs bed_mm [x, y, z],
+    nozzle_mm and grid_mm from the user; never guess them. Other fields: bed_margin_mm,
+    max_print_hours, max_stl_mb, filament_density_g_cm3, slicer_config (path to an exported
+    slicer config), submit_notes. For an existing printer only the fields you send change."""
+    from tactile_terrain import printers
+
+    return await _quick(printers.set_printer, name, settings, make_default)
+
+
+@mcp.tool()
+async def remove_printer(name: str) -> str:
+    """Remove a printer from the user's config. Ask the user first."""
+    from tactile_terrain import printers
+
+    return await _quick(printers.remove_printer, name)
+
+
+@mcp.tool()
 async def list_models() -> str:
     """The models that already exist."""
     from tactile_terrain import api

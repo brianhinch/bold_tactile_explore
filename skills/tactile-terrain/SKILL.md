@@ -74,6 +74,14 @@ Every edit keeps the previous spec, so you can always back out of a mistake.
   and crossings. A WARNING there (length cut by more than 20%, or lost crossings) means revert
   and rethink unless the user wanted it.
 
+## Printers
+
+`list_capabilities` shows the printers. When the user mentions a new machine (a friend's
+printer, say), use `set_printer`. A new one needs the bed size x, y, z in mm, the nozzle
+diameter and the grid size, all from the user; ask for what is missing and never guess.
+To change an existing printer send only the fields that change. `remove_printer` needs the
+user's yes first. After adding a printer, offer to point a model at it with `update_model`.
+
 ## Defaults and rules of thumb
 
 - Take printer, units and tactile profile from the user's config; don't invent sizes.
