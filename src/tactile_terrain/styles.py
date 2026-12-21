@@ -10,7 +10,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from tactile_terrain.registry import line_styles
-from tactile_terrain.tactile.profile import TactileProfile, apply_overrides
+from tactile_terrain.tactile.profile import DashSettings, TactileProfile, apply_overrides
 
 # Printability geometry, not a tactile threshold: see the spec's line feature table.
 FLAT_TOP_SHOULDER_DEG = 60
@@ -45,6 +45,7 @@ class LineStyle:
     profile: str  # cross-section shape: "rounded" | "flat_top" | "pointed"
     width_mm: float
     height_mm: float
+    dash: DashSettings | None = None  # set when the line is drawn as a row of blocks
 
     def h(self, d: np.ndarray) -> np.ndarray:
         return line_styles.get(self.profile)(d, self.width_mm, self.height_mm)
@@ -56,3 +57,15 @@ def resolve_style(name: str, profile: TactileProfile, overrides: dict | None = N
         raise KeyError(f"Unknown line style '{name}'. Valid names: {', '.join(sorted(lines))}")
     entry = lines[name]
     return LineStyle(name, entry.profile, entry.width_mm, entry.height_mm)
+
+
+def dashed(style: LineStyle, profile: TactileProfile) -> LineStyle:
+    """The style drawn as blocks: width and height are the profile's block sizes, so analysis
+    and description read the sizes that are printed."""
+    if profile.dashes is None:
+        raise ValueError(
+            f"Tactile profile '{profile.name}' has no [dashes] table, which dashed lines need. "
+            "Add one, extend a preset, or set line_render to solid."
+        )
+    d = profile.dashes
+    return LineStyle(style.name, "flat_top", d.width_mm, d.height_mm, dash=d)

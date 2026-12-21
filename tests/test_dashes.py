@@ -1,107 +1,138 @@
-"""Dashed lines (style.line_render = "dashed") on synthetic heightfields and one offline build."""
+"""Dashed lines: blocks placed from the line geometry and drawn into the heightfield."""
 
 import hashlib
 import json
 import shutil
-from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
 import pytest
 from conftest import FIXTURE_BBOX, FIXTURE_CACHE
-from helpers import assert_printable
+from shapely.geometry import LineString, MultiLineString
+from test_analyzers import make_ctx
 
 from tactile_terrain import api, dashes
-from tactile_terrain.config import PrinterProfile
-from tactile_terrain.geo import PrintTransform
-from tactile_terrain.mesh import stl_size_mb
+from tactile_terrain.analyzers.min_width import MinWidth
+from tactile_terrain.compose import PlacedLine, compose
 from tactile_terrain.pipeline import stages
 from tactile_terrain.spec import DEFAULT_LINE_RENDER, Spec, load_spec, save_spec
-from tactile_terrain.styles import flat_top
+from tactile_terrain.styles import dashed, resolve_style
 from tactile_terrain.tactile.profile import DashSettings, load_profile
 
 RES = 0.2
 DASH = DashSettings(height_mm=2.0, width_mm=2.0, length_mm=2.0, gap_mm=2.0)
-LINE_Y = 20.0  # the synthetic line runs west-east at this y, in mm
-LINE_HEIGHT = 1.5
+PROFILE = load_profile("standard").model_copy(update={"dashes": DASH})
 
 
 def _ground(width_mm=60.0, height_mm=40.0):
     ny, nx = int(height_mm / RES) + 1, int(width_mm / RES) + 1
     yy, xx = np.mgrid[0:ny, 0:nx] * RES
-    return 3.0 + 0.05 * xx + 0.02 * yy, xx, yy
+    return 3.0 + 0.05 * xx + 0.02 * yy
 
 
-def _with_line(ground, yy, x_from=5.0, x_to=55.0, xx=None):
-    """A crisp flat-topped ridge, like a composed road, from x_from to x_to along LINE_Y."""
-    ridge = flat_top(np.abs(yy - LINE_Y), 2.0, LINE_HEIGHT)
-    if xx is not None:
-        ridge = np.where((xx >= x_from) & (xx <= x_to), ridge, 0)
-    return ground + ridge
+def _line(coords, style="flat_top", render="dashed", name="a"):
+    s = resolve_style(style, PROFILE)
+    if render == "dashed":
+        s = dashed(s, PROFILE)
+    return PlacedLine(name, "road", s, MultiLineString([LineString(coords)]))
 
 
-@pytest.fixture(scope="module")
-def line_map():
-    ground, xx, yy = _ground()
-    z = _with_line(ground, yy, xx=xx)
-    return ground, z, dashes.apply(z, RES, DASH)
+def _at(z, x, y):
+    return z[round(y / RES), round(x / RES)]
 
 
-def test_a_crisp_line_is_found_and_a_smooth_ridge_is_not():
-    ground, xx, yy = _ground()
-    smooth = 2.0 * np.exp(-(((yy - 30.0) / 3.0) ** 2))  # a natural ridgeline, gentle flanks
-    z = _with_line(ground + smooth, yy, xx=xx)
-    band = dashes.detect_lines(np.asarray(z, np.float32).astype(float), RES)
-    rows = np.flatnonzero(band.any(axis=1)) * RES
-    assert band.any()
-    assert np.all(np.abs(rows - LINE_Y) < 2.0), "only the crisp line is detected"
+# --- placement ------------------------------------------------------------------------------
 
 
-def test_ridge_is_filled_back_to_the_ground(line_map):
-    ground, z, result = line_map
-    under = np.abs(np.mgrid[0 : z.shape[0], 0 : z.shape[1]][0] * RES - LINE_Y) < 0.5
-    assert np.abs(result.surface - ground)[under].max() < 0.05
-    far = np.abs(np.mgrid[0 : z.shape[0], 0 : z.shape[1]][0] * RES - LINE_Y) > 3.0
-    assert np.array_equal(result.surface[far], np.asarray(z, np.float32).astype(float)[far])
+def test_blocks_are_evenly_spaced_and_centred():
+    assert dashes.centres(18.0, DASH) == pytest.approx([1.0, 5.0, 9.0, 13.0, 17.0])
+    assert dashes.centres(20.0, DASH) == pytest.approx([2.0, 6.0, 10.0, 14.0, 18.0])
 
 
-def test_blocks_follow_the_line_at_a_steady_spacing(line_map):
-    ground, _, result = line_map
-    blocks = sorted(result.blocks, key=lambda b: b.centre[0])
-    assert len(blocks) >= 10
-    xs = np.array([b.centre[0] for b in blocks])
-    assert np.allclose(np.diff(xs), DASH.length_mm + DASH.gap_mm, atol=0.05)
-    for b in blocks:
-        assert abs(b.centre[1] - LINE_Y) < 0.1
-        assert abs(abs(b.direction[0]) - 1) < 1e-3, "turned to follow a west-east line"
-        ix, iy = round(b.centre[0] / RES), round(b.centre[1] / RES)
-        assert b.top_mm == pytest.approx(ground[iy, ix] + DASH.height_mm, abs=0.02)
-        assert b.bottom_mm < ground[iy, ix] - dashes.EMBED_MM + 0.05
+def test_a_line_shorter_than_a_block_still_gets_one():
+    assert dashes.centres(1.0, DASH) == pytest.approx([0.5])
 
 
-def test_no_block_hangs_off_the_map():
-    ground, _, yy = _ground()
-    result = dashes.apply(_with_line(ground, yy), RES, DASH)  # the line runs edge to edge
-    width = (ground.shape[1] - 1) * RES
+def test_blocks_are_drawn_with_gaps_between_them():
+    terrain = _ground()
+    result = compose(terrain, RES, [_line([(10, 20), (28, 20)])], PROFILE)
+    z = result.surface
+    assert len(result.blocks) == 5
     for b in result.blocks:
-        assert DASH.length_mm / 2 <= b.centre[0] <= width - DASH.length_mm / 2
+        ground = _at(terrain, b.x, b.y)
+        assert _at(z, b.x, b.y) == pytest.approx(ground + DASH.height_mm, abs=1e-6)
+    # Half way between two blocks is bare ground, and so is just past the block's width.
+    assert _at(z, 13.0, 20.0) == pytest.approx(_at(terrain, 13.0, 20.0))
+    assert _at(z, 11.0, 21.4) == pytest.approx(_at(terrain, 11.0, 21.4))
 
 
-def test_dashed_mesh_is_one_watertight_solid(line_map):
-    _, _, result = line_map
-    mesh = dashes.build_mesh(result, RES, DASH)
-    assert_printable(mesh)
-    assert len(mesh.split(only_watertight=False)) == 1
-    terrain = dashes.heightfield_solid(result.surface, RES, 0)
-    assert mesh.volume > terrain.volume
+def test_block_tops_are_level():
+    terrain = _ground()
+    result = compose(terrain, RES, [_line([(10, 20), (28, 20)])], PROFILE)
+    b = result.blocks[0]
+    tops = [_at(result.surface, b.x + dx, b.y) for dx in (-0.8, 0.0, 0.8)]
+    assert max(tops) - min(tops) == pytest.approx(0.0, abs=1e-9)
 
 
-def test_block_height_follows_the_profile(line_map):
-    _, z, result = line_map
-    taller = dashes.apply(z, RES, DASH.model_copy(update={"height_mm": 3.0}))
-    assert [b.centre.tolist() for b in taller.blocks] == [b.centre.tolist() for b in result.blocks]
-    for a, b in zip(result.blocks, taller.blocks, strict=True):
-        assert b.top_mm - a.top_mm == pytest.approx(1.0)
+def test_blocks_turn_to_follow_the_line():
+    terrain = _ground()
+    result = compose(terrain, RES, [_line([(30, 5), (30, 35)])], PROFILE)
+    assert all(abs(b.ux) < 1e-9 and abs(b.uy) == pytest.approx(1.0) for b in result.blocks)
+
+
+def test_a_short_line_beside_a_long_one_keeps_its_block():
+    """Codex finding 1: no line is flattened without blocks."""
+    terrain = _ground()
+    long_line = _line([(5, 10), (55, 10)], name="long")
+    short = _line([(20, 30), (23, 30)], name="short")
+    result = compose(
+        terrain,
+        RES,
+        [long_line, short],
+        PROFILE.model_copy(
+            update={
+                "dashes": DASH.model_copy(update={"length_mm": 10.0}),
+                "min_feature_length_mm": 1.0,
+            }
+        ),
+    )
+    assert any(abs(b.y - 30) < 1e-9 for b in result.blocks)
+    assert _at(result.surface, 21.5, 30) > _at(terrain, 21.5, 30) + 1.0
+
+
+def test_crossing_lines_do_not_fuse_and_both_keep_blocks():
+    terrain = _ground()
+    a = _line([(10, 20), (50, 20)], name="a")
+    b = _line([(30, 2), (30, 38)], name="b")
+    result = compose(terrain, RES, [a, b], PROFILE)
+    centres = np.array([(bl.x, bl.y) for bl in result.blocks])
+    on_a = centres[np.abs(centres[:, 1] - 20) < 1e-9]
+    on_b = centres[np.abs(centres[:, 0] - 30) < 1e-9]
+    assert len(on_a) and len(on_b)
+    gaps = np.hypot(on_b[:, None, 0] - on_a[None, :, 0], on_b[:, None, 1] - on_a[None, :, 1])
+    assert gaps.min() >= DASH.length_mm + DASH.gap_mm / 2
+
+
+def test_solid_and_dashed_lines_mix():
+    terrain = _ground()
+    solid = _line([(5, 10), (55, 10)], style="rounded_major", render="solid", name="river")
+    road = _line([(5, 30), (55, 30)], name="road")
+    result = compose(terrain, RES, [solid, road], PROFILE)
+    assert all(abs(b.y - 30) < 1e-9 for b in result.blocks)
+    height = resolve_style("rounded_major", PROFILE).height_mm
+    assert _at(result.surface, 31.0, 10) == pytest.approx(_at(terrain, 31.0, 10) + height)
+
+
+def test_model_height_includes_the_blocks():
+    """Codex finding 3: bed fit and height read the surface, which holds the block tops."""
+    terrain = _ground()
+    tall = PROFILE.model_copy(update={"dashes": DASH.model_copy(update={"height_mm": 20.0})})
+    style = dashed(resolve_style("flat_top", tall), tall)
+    line = PlacedLine("a", "road", style, MultiLineString([LineString([(10, 20), (28, 20)])]))
+    result = compose(terrain, RES, [line], tall)
+    (b,) = [b for b in result.blocks if b.x == max(b.x for b in result.blocks)]
+    assert result.surface.max() == pytest.approx(b.top_mm)
+    assert b.top_mm == pytest.approx(_at(terrain, b.x, b.y) + 20.0)
 
 
 def test_every_preset_has_dash_sizes():
@@ -109,10 +140,10 @@ def test_every_preset_has_dash_sizes():
         assert load_profile(name).dashes is not None
 
 
-# --- spec option and pipeline -------------------------------------------------------------
+# --- spec option, cache key and analysis ---------------------------------------------------
 
 
-def _spec(**style) -> Spec:
+def _spec(style=None, features=()) -> Spec:
     return Spec.model_validate(
         {
             "name": "d",
@@ -120,71 +151,50 @@ def _spec(**style) -> Spec:
             "area": {"bbox": list(FIXTURE_BBOX)},
             "print": {"printer": "generic-220", "scale_m_per_mm": 15},
             "elevation": {"provider": "usgs3dep", "resolution_m": 10},
-            "style": style,
+            "features": list(features),
+            "style": style or {},
         }
     )
 
 
-def test_dashed_is_the_default_and_is_not_written_to_the_file(tmp_path):
+ROAD = {"type": "road", "provider": "osm", "style": "flat_top", "filter": {}}
+
+
+def test_dashed_is_the_default_and_defaults_are_not_written(tmp_path):
     assert DEFAULT_LINE_RENDER == "dashed"
-    assert _spec().style.line_render == "dashed"
-    save_spec(_spec(), tmp_path / "a.json")
-    assert "line_render" not in json.loads((tmp_path / "a.json").read_text())["style"]
-    save_spec(_spec(line_render="solid"), tmp_path / "b.json")
-    assert load_spec(tmp_path / "b.json").style.line_render == "solid"
+    save_spec(_spec(features=[ROAD]), tmp_path / "a.json")
+    saved = json.loads((tmp_path / "a.json").read_text())
+    assert "line_render" not in saved["style"]
+    assert "line_render" not in saved["features"][0]
 
 
-def _heightfield(z):
-    transform = PrintTransform.build(
-        FIXTURE_BBOX, scale_m_per_mm=15, long_side_mm=None, z_exaggeration=1.0, base_mm=3.0,
-        crs="EPSG:32613",
+def test_one_feature_can_be_drawn_solid(tmp_path):
+    spec = _spec(features=[{**ROAD, "line_render": "solid"}])
+    save_spec(spec, tmp_path / "b.json")
+    assert load_spec(tmp_path / "b.json").features[0].line_render == "solid"
+
+
+def test_lines_cache_key_changes_with_the_option_and_the_sizes():
+    stage = next(s for s in stages.STAGES if s.name == "lines")
+    specs = [
+        _spec(features=[ROAD]),
+        _spec({"line_render": "solid"}, [ROAD]),
+        _spec(features=[{**ROAD, "line_render": "solid"}]),
+        _spec({"overrides": {"dashes": {"gap_mm": 3.0}}}, [ROAD]),
+    ]
+    keys = {json.dumps(stage.spec_slice(spec, None)) for spec in specs}
+    assert len(keys) == len(specs)
+    assert "dash" not in [s.name for s in stages.STAGES]
+
+
+def test_min_width_checks_the_dash_blocks():
+    """Codex finding 2: a thin block is reported, and the fix targets the dash sizes."""
+    ctx = make_ctx(
+        features=["flat_top"], overrides={"dashes": {"width_mm": 0.1}}, line_render="dashed"
     )
-    return stages.Heightfield(z, RES, transform)
-
-
-def test_solid_lines_skip_the_dash_stage():
-    ground, xx, yy = _ground()
-    hf = _heightfield(_with_line(ground, yy, xx=xx))
-    assert stages.dash(_spec(line_render="solid"), hf, None) is hf
-    assert stages.dash(_spec(), hf, None).dash.blocks
-
-
-def test_dash_cache_key_changes_with_the_option_and_the_sizes():
-    stage = next(s for s in stages.STAGES if s.name == "dash")
-    keys = {
-        json.dumps(stage.spec_slice(spec, None))
-        for spec in [
-            _spec(),
-            _spec(line_render="solid"),
-            _spec(overrides={"dashes": {"gap_mm": 3.0}}),
-        ]
-    }
-    assert len(keys) == 3
-    names = [s.name for s in stages.STAGES]
-    assert names.index("dash") == names.index("export") - 1
-
-
-def test_dashed_export_keeps_to_the_stl_size_limit(tmp_path):
-    ground, xx, yy = _ground(120.0, 80.0)
-    hf = _heightfield(_with_line(ground, yy, xx=xx))
-    hf = stages.dash(_spec(), hf, None)
-    full = dashes.build_mesh(hf.dash, RES, DASH)
-    limit = stl_size_mb(full) / 2
-    printer = PrinterProfile(bed_mm=[220, 220, 250], nozzle_mm=0.4, grid_mm=RES, max_stl_mb=limit)
-    ctx = stages.Context(tmp_path, printer)
-    result = stages.export(_spec(), hf, ctx)
-    assert result.size_mb <= limit
-    assert result.decimated_tolerance_mm is not None
-
-
-def test_no_block_means_the_solid_export(tmp_path):
-    ground, _, _ = _ground()
-    hf = stages.dash(_spec(), _heightfield(ground), None)
-    assert hf.dash is not None and not hf.dash.blocks
-    printer = PrinterProfile(bed_mm=[220, 220, 250], nozzle_mm=0.4, grid_mm=RES)
-    dashed = stages.export(_spec(), hf, stages.Context(tmp_path / "a", printer))
-    solid = stages.export(_spec(), replace(hf, dash=None), stages.Context(tmp_path / "b", printer))
-    assert Path(dashed.path).read_bytes() == Path(solid.path).read_bytes()
+    (s,) = MinWidth().analyze(ctx).suggestions
+    assert "Dashed lines' blocks" in s.message
+    assert set(s.patch["style"]["overrides"]) == {"dashes"}
 
 
 # --- one offline build: toggle, undo, describe --------------------------------------------
@@ -210,18 +220,18 @@ def test_toggle_and_undo_on_a_real_build(models_dir, offline_cache):
         ],
     )
     stl = models_dir / "wp" / "wp.stl"
-    dashed = _sha(stl)
+    first = _sha(stl)
     described = " ".join(api.describe_model("wp").split())  # undo line wrapping
-    assert "Every line is drawn dashed" in described
-    assert "2 mm long, 2 mm wide and 2 mm tall above the ground, 2 mm apart" in described
-    assert "A block starts every 4 mm along each line" in described
+    assert "Road: dashed, a row of level-topped blocks 2 mm long, 2 mm wide and 2 mm tall" in (
+        described
+    )
 
     api.update_model("wp", {"style": {"line_render": "solid"}})
-    assert _sha(stl) != dashed
-    assert "drawn dashed" not in " ".join(api.describe_model("wp").split())
+    assert _sha(stl) != first
+    assert "Road: dashed" not in " ".join(api.describe_model("wp").split())
 
     api.update_model("wp", {"revert_to": "last"})
-    assert _sha(stl) == dashed
+    assert _sha(stl) == first
     api.check_print("wp")
     notes = (models_dir / "wp" / "print-pack" / "PRINT-NOTES.txt").read_text(encoding="utf-8")
     assert "dashed lines of raised blocks" in notes

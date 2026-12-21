@@ -31,7 +31,7 @@ In all, the map has two rivers, three roads and fifteen lifts.
 ## Summary
 
 - Model: wp
-- Footprint: 201.0 mm east-west by 201.2 mm north-south, 58.7 mm tall in total.
+- Footprint: 201.0 mm east-west by 201.2 mm north-south, 59.3 mm tall in total.
 - Scale: 1 mm = 15 m horizontally. Vertical exaggeration: 1.5 times.
 - Mode: terrain. Tactile profile: standard. Printer: louisville-library.
 - Folder: <MODELS>/wp
@@ -265,31 +265,31 @@ Turn by turn:
 
 ## Crossings and junctions
 
-- Fraser River crosses Main Street at x = 158 mm, y = 30 mm. Main Street is on top (1.5 mm tall
-  against 1 mm).
-- Fraser River meets Jim Creek at x = 138 mm, y = 50 mm. Fraser River is on top (1 mm tall against
-  1 mm).
-- Jim Creek crosses Main Street at x = 143 mm, y = 62 mm. Main Street is on top (1.5 mm tall against
-  1 mm).
-- Fraser River crosses Village Cabriolet at x = 107 mm, y = 78 mm. Village Cabriolet is on top
-  (1.2 mm tall against 1 mm).
-- Unnamed road crosses Main Street at x = 108 mm, y = 139 mm. Unnamed road is on top (1.5 mm tall
-  against 1.5 mm).
-- Fraser River crosses Main Street at x = 30 mm, y = 195 mm. Main Street is on top (1.5 mm tall
-  against 1 mm).
+- Fraser River crosses Main Street at x = 158 mm, y = 30 mm. Both are dashed, so expect a gap or a
+  single block there.
+- Fraser River meets Jim Creek at x = 138 mm, y = 50 mm. Both are dashed, so expect a gap or a
+  single block there.
+- Jim Creek crosses Main Street at x = 143 mm, y = 62 mm. Both are dashed, so expect a gap or a
+  single block there.
+- Fraser River crosses Village Cabriolet at x = 107 mm, y = 78 mm. Both are dashed, so expect a gap
+  or a single block there.
+- Unnamed road crosses Main Street at x = 108 mm, y = 139 mm. Both are dashed, so expect a gap or a
+  single block there.
+- Fraser River crosses Main Street at x = 30 mm, y = 195 mm. Both are dashed, so expect a gap or a
+  single block there.
 
 ## Close parallels
 
-- Fraser River and Main Street run 0.0 mm apart (edge to edge) for 19.9 mm near x = 159 mm,
-  y = 29 mm; they need 3 mm to stay separate under the finger.
-- Fraser River and Main Street run 0.0 mm apart (edge to edge) for 19.7 mm near x = 30 mm,
+- Fraser River and Main Street run 0.0 mm apart (edge to edge) for 20.8 mm near x = 159 mm,
+  y = 28 mm; they need 3 mm to stay separate under the finger.
+- Fraser River and Main Street run 0.0 mm apart (edge to edge) for 20.1 mm near x = 30 mm,
   y = 196 mm; they need 3 mm to stay separate under the finger.
-- Jim Creek and Main Street run 0.0 mm apart (edge to edge) for 10.0 mm near x = 143 mm, y = 62 mm;
-  they need 3 mm to stay separate under the finger.
-- Fraser River and Village Cabriolet run 0.0 mm apart (edge to edge) for 10.1 mm near x = 107 mm,
+- Fraser River and Village Cabriolet run 0.0 mm apart (edge to edge) for 11.5 mm near x = 107 mm,
   y = 79 mm; they need 3 mm to stay separate under the finger.
-- Main Street and Winter Park Drive run 0.3 mm apart (edge to edge) for 4.7 mm near x = 19 mm,
-  y = 200 mm; they need 3 mm to stay separate under the finger.
+- Jim Creek and Main Street run 0.0 mm apart (edge to edge) for 10.4 mm near x = 143 mm, y = 62 mm;
+  they need 3 mm to stay separate under the finger.
+- Galloping Goose and Super Gauge Express run 0.0 mm apart (edge to edge) for 5.7 mm near
+  x = 110 mm, y = 3 mm; they need 3 mm to stay separate under the finger.
 
 ## Cross-sections
 
@@ -337,13 +337,15 @@ y = 180 mm: 13.3 mm (2820 m); y = 190 mm: 16.4 mm (2851 m); y = 200 mm: 19.1 mm 
 
 ## Tactile legend
 
-- River: rounded ridge, 1.6 mm wide and 1 mm tall (style rounded_major, from nhd).
-- Road: flat-topped ridge, 2 mm wide and 1.5 mm tall (style flat_top, from osm).
-- Lift: pointed ridge, 1.2 mm wide and 1.2 mm tall (style pointed, from osm).
-- Every line is drawn dashed instead of solid: a row of raised blocks 2 mm long, 2 mm wide and 2 mm
-  tall above the ground, 2 mm apart, turned to follow the line. The ridge widths above are what the
-  lines would be when solid. A block starts every 4 mm along each line, the pattern centred on each
-  stretch; blocks that would crowd a junction or hang off the map edge are left out.
+- River: dashed, a row of level-topped blocks 2 mm long, 2 mm wide and 2 mm tall, 2 mm apart, turned
+  to follow the line (style rounded_major, from nhd).
+- Road: dashed, a row of level-topped blocks 2 mm long, 2 mm wide and 2 mm tall, 2 mm apart, turned
+  to follow the line (style flat_top, from osm).
+- Lift: dashed, a row of level-topped blocks 2 mm long, 2 mm wide and 2 mm tall, 2 mm apart, turned
+  to follow the line (style pointed, from osm).
+- Dashed lines: the blocks are spaced evenly and centred on each line, every line keeps at least one
+  block, and where two dashed lines meet the block that would touch the other line's block is left
+  out.
 
 ## Distortion
 

@@ -1,18 +1,20 @@
 """Compose line features onto the heightfield.
 
 surface = terrain + max over features of h_f(d_f), where d_f is the distance to feature f.
-Where features overlap the taller profile wins. No booleans, so the mesh stays watertight.
+Where features overlap the taller profile wins. Dashed lines add level-topped blocks along their
+path instead (see dashes.py). No booleans, so the mesh stays watertight.
 """
 
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 import shapely
 from shapely.geometry import LineString, MultiLineString, box
 
+from tactile_terrain import dashes
 from tactile_terrain.styles import LineStyle
 from tactile_terrain.tactile.profile import TactileProfile
 
@@ -40,6 +42,7 @@ class ComposeResult:
     surface: np.ndarray
     lines: list[PlacedLine]
     dropped: list[Dropped]
+    blocks: list[dashes.Block] = field(default_factory=list)  # every dash block placed
 
 
 def _parts(geometry) -> list[LineString]:
@@ -111,4 +114,14 @@ def compose(
 ) -> ComposeResult:
     ny, nx = terrain.shape
     kept, dropped = prepare(lines, ((nx - 1) * grid_mm, (ny - 1) * grid_mm), profile)
-    return ComposeResult(raise_lines(terrain, grid_mm, kept), kept, dropped)
+    solid = [line for line in kept if line.style.dash is None]
+    surface = raise_lines(terrain, grid_mm, solid)
+    drawn = [line for line in kept if line.style.dash is not None]
+    if not drawn:
+        return ComposeResult(surface, kept, dropped)
+    settings = drawn[0].style.dash  # one [dashes] table per profile
+    parts = [part for line in drawn for part in line.geometry.geoms]
+    placed = dashes.place_blocks(terrain, grid_mm, parts, settings)
+    blocks = [b for per_part in placed for b in per_part]
+    rise = dashes.raise_blocks(terrain, grid_mm, blocks, settings.width_mm)
+    return ComposeResult(np.maximum(surface, terrain + rise), kept, dropped, blocks)

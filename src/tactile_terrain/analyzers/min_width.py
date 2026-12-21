@@ -24,11 +24,18 @@ class MinWidth:
             ROUND_DIGITS,
         )
         floor_h = ctx.profile.min_line_height_mm
-        used = sorted({f.style for f in ctx.spec.features})
+
+        def is_dashed(f) -> bool:
+            return (f.line_render or ctx.spec.style.line_render) == "dashed"
+
+        used = sorted({f.style for f in ctx.spec.features if not is_dashed(f)})
+        # Dashed lines print the profile's blocks, so those sizes are checked instead.
+        checks = [(name, ctx.profile.lines[name], "lines", name) for name in used]
+        if ctx.profile.dashes is not None and any(is_dashed(f) for f in ctx.spec.features):
+            checks.append(("dash blocks", ctx.profile.dashes, "dashes", None))
         out = AnalyzerResult()
         narrowest = None
-        for style_name in used:
-            entry = ctx.profile.lines[style_name]
+        for label, entry, table, key in checks:
             narrowest = entry.width_mm if narrowest is None else min(narrowest, entry.width_mm)
             changes: dict[str, float] = {}
             problems = []
@@ -42,13 +49,15 @@ class MinWidth:
                 continue
             new_w = changes.get("width_mm", entry.width_mm)
             new_h = changes.get("height_mm", entry.height_mm)
-            if entry.profile == "pointed" and new_h < new_w / 2:
+            if getattr(entry, "profile", None) == "pointed" and new_h < new_w / 2:
                 changes["height_mm"] = new_w / 2  # keep flanks at 45 degrees or steeper
+            patch = {table: {key: changes}} if key else {table: changes}
+            what = f"Line style {label}" if key else "Dashed lines' blocks"
             out.suggestions.append(
                 Suggestion(
                     "warn",
-                    f"Line style {style_name} is {' and '.join(problems)}.",
-                    {"style": {"overrides": {"lines": {style_name: changes}}}},
+                    f"{what} {'is' if key else 'are'} {' and '.join(problems)}.",
+                    {"style": {"overrides": patch}},
                 )
             )
         out.metrics = {"narrowest_line_mm": narrowest, "min_width_floor_mm": floor_w}

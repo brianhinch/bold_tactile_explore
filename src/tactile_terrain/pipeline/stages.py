@@ -1,5 +1,5 @@
 """The build pipeline: fetch -> project -> warp -> heightfield -> texture -> lines -> base ->
-tile -> dash -> export. Each stage is a pure function of the spec slice it reads plus the previous
+tile -> export. Each stage is a pure function of the spec slice it reads plus the previous
 stage's output, and its result is cached."""
 
 from __future__ import annotations
@@ -21,7 +21,6 @@ from scipy import ndimage
 import tactile_terrain.export.stl
 import tactile_terrain.providers
 import tactile_terrain.warp  # noqa: F401  (registers the identity warp)
-from tactile_terrain import dashes
 from tactile_terrain.compose import Dropped, PlacedLine, compose
 from tactile_terrain.config import PrinterProfile
 from tactile_terrain.geo import PrintTransform, lonlat_transformer, utm_crs_for
@@ -31,7 +30,7 @@ from tactile_terrain.providers.base import ElevationGrid
 from tactile_terrain.providers.cache import using_cache_dir
 from tactile_terrain.registry import elevation_providers, exporters, line_providers
 from tactile_terrain.spec import Spec
-from tactile_terrain.styles import resolve_style
+from tactile_terrain.styles import dashed, resolve_style
 from tactile_terrain.tactile.profile import apply_overrides, load_profile
 
 EPS = 1e-9  # numerical tolerance when counting grid cells
@@ -53,7 +52,6 @@ class Heightfield:
     terrain_z: np.ndarray | None = None  # z before line features were added
     lines: list[PlacedLine] = field(default_factory=list)  # kept lines, in print mm
     dropped: list[Dropped] = field(default_factory=list)
-    dash: dashes.DashResult | None = None  # set when lines are drawn dashed
 
 
 @dataclass
@@ -230,6 +228,8 @@ def lines(spec: Spec, hf: Heightfield, ctx: Context) -> Heightfield:
     claimed: dict[tuple[str, str], list] = defaultdict(list)  # (provider, type) -> geometry taken
     for feature in spec.features:
         style = resolve_style(feature.style, profile)
+        if (feature.line_render or spec.style.line_render) == "dashed":
+            style = dashed(style, profile)
         fetched = line_providers.get(feature.provider).fetch(
             _bbox(spec), feature.type, feature.filter
         )
@@ -269,42 +269,8 @@ def tile(spec: Spec, upstream: Any, ctx: Context) -> Any:
     return upstream  # no tiling until Phase 2
 
 
-def _dash_settings(spec: Spec):
-    profile = apply_overrides(load_profile(spec.style.tactile_profile), spec.style.overrides)
-    if profile.dashes is None:
-        raise ValueError(
-            f"Tactile profile '{profile.name}' has no [dashes] table, which dashed lines need. "
-            "Add one, extend a preset, or set style.line_render to solid."
-        )
-    return profile.dashes
-
-
-def dash(spec: Spec, hf: Heightfield, ctx: Context) -> Heightfield:
-    """Dashed lines: fill the raised ridges back in and place blocks along them."""
-    if spec.style.line_render != "dashed":
-        return hf
-    return replace(hf, dash=dashes.apply(hf.z, hf.grid_mm, _dash_settings(spec)))
-
-
-def _dashed_mesh(hf: Heightfield, settings, max_stl_mb: float):
-    """The dashed mesh; over the size limit, the terrain's flat areas are thinned first and the
-    blocks added to that, leaving the blocks' own share of the budget."""
-    mesh = dashes.build_mesh(hf.dash, hf.grid_mm, settings)
-    if not max_stl_mb or stl_size_mb(mesh) <= max_stl_mb:
-        return mesh, None
-    full_terrain = dashes.heightfield_solid(hf.dash.surface, hf.grid_mm, 0.0)
-    blocks_mb = stl_size_mb(mesh) - stl_size_mb(full_terrain)
-    terrain, tolerance = mesh_within_size(
-        hf.dash.surface, hf.grid_mm, max(max_stl_mb - blocks_mb, 0) or max_stl_mb
-    )
-    return dashes.build_mesh(hf.dash, hf.grid_mm, settings, terrain=terrain), tolerance
-
-
 def export(spec: Spec, hf: Heightfield, ctx: Context) -> ExportResult:
-    if hf.dash is not None and hf.dash.blocks:
-        mesh, tolerance = _dashed_mesh(hf, _dash_settings(spec), ctx.printer.max_stl_mb)
-    else:  # solid lines, or no line long enough for a block: keep the ridges as they are
-        mesh, tolerance = mesh_within_size(hf.z, hf.grid_mm, ctx.printer.max_stl_mb)
+    mesh, tolerance = mesh_within_size(hf.z, hf.grid_mm, ctx.printer.max_stl_mb)
     path = exporters.get("stl")(mesh, ctx.model_dir / f"{spec.name}.stl")
     return ExportResult(
         path,
@@ -355,19 +321,12 @@ STAGES: list[Stage] = [
         lambda s, c: [
             [_dump(f) for f in s.features],
             s.style.overrides,
+            s.style.line_render,
             _dump(load_profile(s.style.tactile_profile)),
         ],
     ),
     Stage("base", base, lambda s, c: s.print.base_mm),
     Stage("tile", tile, lambda s, c: s.tiles),
-    Stage(
-        "dash",
-        dash,
-        lambda s, c: [
-            s.style.line_render,
-            _dump(_dash_settings(s)) if s.style.line_render == "dashed" else None,
-        ],
-    ),
     Stage(
         "export",
         export,

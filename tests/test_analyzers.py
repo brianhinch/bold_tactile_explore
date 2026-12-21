@@ -40,6 +40,7 @@ def make_ctx(
     overrides=None,
     prn=None,
     source_res=10.0,
+    line_render="solid",
 ):
     z = np.full((41, 41), BASE) if z is None else z
     spec = Spec.model_validate(
@@ -57,7 +58,11 @@ def make_ctx(
             "features": [
                 {"type": "x", "provider": "osm", "style": s, "filter": {}} for s in features
             ],
-            "style": {"tactile_profile": "standard", "overrides": overrides or {}},
+            "style": {
+                "tactile_profile": "standard",
+                "overrides": overrides or {},
+                "line_render": line_render,
+            },
         }
     )
     transform = PrintTransform.build(

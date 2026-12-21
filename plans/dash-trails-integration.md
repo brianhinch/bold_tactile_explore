@@ -1,7 +1,9 @@
 # Dashed lines: integrating dash-trails
 
 Branch: `feature/dash-trails-integration` (fork `brianhinch/bold_tactile_explore`).
-Status: implemented on the branch (steps 0–5). `scripts/verify_dash.py` passes; see `dash-trails-verification.txt` and `dash-trails-baseline.txt`.
+Status: **superseded (2026-12-21).** The first version ported dash-trails 1.0.0, which found the raised lines in a finished surface by image analysis, filled them back in and joined block meshes on. It is kept as the branch's first commit and in the local branch `backup/dash-trails-original`. The branch now places blocks natively from the line geometry the build already has, and draws them into the heightfield in the compose step (`dashes.py`, `compose.py`). That removed scikit-image, skan, the 1.0.0 oracle, the golden fingerprints and `scripts/verify_dash.py`, and fixed the four Codex review findings by construction: no line loses its blocks, the minimum-size check reads the block sizes, height and bed fit see the block tops, and crossings no longer claim one dashed line is on top. `line_render` can now also be set per feature. See the dashed-lines paragraph in `docs/design-spec.md`.
+
+Decisions below that still hold: 2 mm default block sizes, all presets equal until tuned, and `line_render` left out of saved specs when it is the default. The size-limit, no-blocks and scikit-image notes applied only to the first version. The export-cache fix landed on main separately.
 
 ## Decisions (2026-11-25)
 

@@ -340,7 +340,7 @@ def describe_model(name: str, sections: list[dict] | None = None, brief: bool = 
         }
         return describe_sampler(plate, spec, paths, cfg.describe)
     result = run_pipeline(spec, model_dir, cfg.printer(spec.print.printer))
-    hf = result["dash"]  # the composed heightfield, plus the dash blocks when lines are dashed
+    hf = result["lines"]
     m = DescribeInput(
         spec=spec,
         profile=apply_overrides(load_profile(spec.style.tactile_profile), spec.style.overrides),
@@ -657,8 +657,11 @@ def check_print(name: str) -> str:
     )
 
     t = hf.transform
-    dashed = result["dash"].dash is not None and bool(result["dash"].dash.blocks)
-    drawn = "dashed lines of raised blocks" if dashed else "raised lines"
+    kinds = {line.style.dash is not None for line in hf.lines}
+    drawn = {
+        frozenset({True}): "dashed lines of raised blocks",
+        frozenset({True, False}): "raised lines, some solid and some dashed as rows of blocks",
+    }.get(frozenset(kinds), "raised lines")
     what = (
         f"a tactile relief map. Terrain is raised from a flat base and rivers, roads and lifts "
         f"are {drawn}. 1 mm = {t.scale_m_per_mm:g} m horizontally, with vertical "

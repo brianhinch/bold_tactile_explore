@@ -63,7 +63,7 @@ claude mcp add tactile-terrain -- uv run --directory C:/path/to/bold_tactile_exp
 
 ## Dashed lines
 
-Raised lines are drawn dashed by default in this fork: a row of small blocks along each line instead of a solid ridge. The block sizes come from the tactile profile's `[dashes]` table. Set `"line_render": "solid"` in a spec's `style` for solid ridges. `uv run python scripts/verify_dash.py` checks the integration against golden builds of the Tilden sample, and writes a plain-text report.
+Raised lines are drawn dashed by default: a row of small level-topped blocks along each line's own path instead of a solid ridge. The block sizes come from the tactile profile's `[dashes]` table. Set `"line_render": "solid"` in a spec's `style` for solid ridges everywhere, or on one feature to draw just that feature solid (for example, roads dashed and creeks solid).
 
 ## Command line
 

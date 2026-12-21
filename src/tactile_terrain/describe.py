@@ -635,11 +635,15 @@ def crossings(m: DescribeInput) -> list[str]:
     if not found:
         return [*lines, "- No line features cross or meet."]
     for x, y, a, b, verb, top, other in sorted(found, key=lambda f: (f[1], f[0])):
-        text = (
-            f"{_cap(_label(a))} {verb} {_label(b)} at x = {x:.0f} mm, y = {y:.0f} mm. "
-            f"{_cap(_label(top))} is on top ({top.style.height_mm:g} mm tall "
-            f"against {other.style.height_mm:g} mm)."
-        )
+        where = f"{_cap(_label(a))} {verb} {_label(b)} at x = {x:.0f} mm, y = {y:.0f} mm. "
+        if a.style.dash is not None and b.style.dash is not None:
+            text = where + "Both are dashed, so expect a gap or a single block there."
+        else:
+            shape = "blocks" if top.style.dash is not None else "line"
+            text = where + (
+                f"{_cap(_label(top))} is on top ({shape} {top.style.height_mm:g} mm tall "
+                f"against {other.style.height_mm:g} mm)."
+            )
         lines += _wrap(m, text, bullet=True)
     return lines
 
@@ -744,39 +748,30 @@ def legend(m: DescribeInput) -> list[str]:
             continue
         seen.append(key)
         entry = m.profile.lines[f.style]
-        lines += _wrap(
-            m,
-            f"{_cap(f.type)}: {PROFILE_WORDS[entry.profile]}, {entry.width_mm:g} mm wide "
-            f"and {entry.height_mm:g} mm tall (style {f.style}, from {f.provider}).",
-            bullet=True,
-        )
+        d = m.profile.dashes
+        if (f.line_render or m.spec.style.line_render) == "dashed" and d is not None:
+            text = (
+                f"{_cap(f.type)}: dashed, a row of level-topped blocks {d.length_mm:g} mm long, "
+                f"{d.width_mm:g} mm wide and {d.height_mm:g} mm tall, {d.gap_mm:g} mm apart, "
+                f"turned to follow the line (style {f.style}, from {f.provider})."
+            )
+        else:
+            text = (
+                f"{_cap(f.type)}: {PROFILE_WORDS[entry.profile]}, {entry.width_mm:g} mm wide "
+                f"and {entry.height_mm:g} mm tall (style {f.style}, from {f.provider})."
+            )
+        lines += _wrap(m, text, bullet=True)
     if not seen:
         lines.append("- No line features are used.")
-    lines += _dash_legend(m)
-    return lines
-
-
-def _dash_legend(m: DescribeInput) -> list[str]:
-    """How dashed lines are drawn (style.line_render = "dashed")."""
-    if m.spec.style.line_render != "dashed" or m.hf.dash is None:
-        return []
-    if not m.hf.dash.blocks:
-        return _wrap(
+    elif any(line.style.dash is not None for line in m.hf.lines):
+        lines += _wrap(
             m,
-            "Dashed lines are on, but no line is long enough for a block, so lines stay solid.",
+            "Dashed lines: the blocks are spaced evenly and centred on each line, every line "
+            "keeps at least one block, and where two dashed lines meet the block that would "
+            "touch the other line's block is left out.",
             bullet=True,
         )
-    d = m.profile.dashes
-    return _wrap(
-        m,
-        f"Every line is drawn dashed instead of solid: a row of raised blocks "
-        f"{d.length_mm:g} mm long, {d.width_mm:g} mm wide and {d.height_mm:g} mm tall above the "
-        f"ground, {d.gap_mm:g} mm apart, turned to follow the line. The ridge widths above are "
-        f"what the lines would be when solid. A block starts every "
-        f"{d.length_mm + d.gap_mm:g} mm along each line, the pattern centred on each stretch; "
-        f"blocks that would crowd a junction or hang off the map edge are left out.",
-        bullet=True,
-    )
+    return lines
 
 
 def distortion(m: DescribeInput) -> list[str]:

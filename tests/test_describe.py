@@ -164,7 +164,7 @@ def test_unknown_through_name_lists_known_names():
 def test_legend_lists_exactly_the_styles_in_use():
     text = "\n".join(describe.legend(make_input(types=("river", "lift"))))
     assert "River:" in text and "Lift:" in text and "Road:" not in text
-    assert "rounded ridge" in text and "pointed ridge" in text
+    assert "style rounded_major" in text and "style pointed" in text
 
 
 def test_distortion_states_none_and_the_exaggeration():

@@ -62,16 +62,17 @@ class Elevation(_Strict):
     resolution_m: Number
 
 
+# How raised lines are drawn: a solid ridge, or a row of blocks along the line.
+LineRender = Literal["solid", "dashed"]
+DEFAULT_LINE_RENDER: LineRender = "dashed"
+
+
 class Feature(_Strict):
     type: str
     provider: str
     style: str
     filter: dict[str, Any] = {}
-
-
-# How raised lines are drawn. This fork defaults to dashed; upstream draws solid lines.
-LineRender = Literal["solid", "dashed"]
-DEFAULT_LINE_RENDER: LineRender = "dashed"
+    line_render: LineRender | None = None  # None follows style.line_render
 
 
 class Style(_Strict):
@@ -121,6 +122,9 @@ class Spec(_Strict):
         style = data.get("style")
         if isinstance(style, dict) and style.get("line_render") == DEFAULT_LINE_RENDER:
             style.pop("line_render")  # files written before the option existed stay identical
+        for feature in data.get("features") or []:
+            if isinstance(feature, dict) and feature.get("line_render") is None:
+                feature.pop("line_render", None)
         return data
 
     @field_validator("name")

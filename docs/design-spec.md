@@ -354,6 +354,8 @@ Building the surface:
 4. `surface = terrain + max over features of h_f(d_f)`. Where features overlap, the taller profile wins. This approximates the road > river > lift > trail priority until crossing gaps arrive (Phase 3).
 5. In flat mode, `terrain` is `base_mm` everywhere.
 
+**Dashed lines.** A line can instead be drawn as a row of blocks (`line_render: "dashed"`, set in `style` for the whole model or on one feature; dashed is the default). The blocks are placed from the same kept line geometry, after steps 1 and 2, never found again in the finished surface. Each block is a level-topped rectangle, `length_mm` along the line and `width_mm` across it, with its top `height_mm` above the ground at its centre. Blocks are `gap_mm` apart, the pattern is centred on each line, and every kept line gets at least one block. Where two dashed lines meet, longer lines claim the junction first and a block that would touch another line's block is left out. Block sizes come from the tactile profile's `[dashes]` table. Because the blocks are drawn into the same heightfield, the model height, bed fit, analysis and description all read the printed blocks. A dashed line's width and height in analysis are its block sizes.
+
 This keeps lines on the terrain surface with no booleans, and the mesh is watertight by construction. A known compromise: on a side slope, a flat-top ridge tilts with the ground. A later solid-body backend (for 3MF) can sweep the same `h(d)` along the line with `manifold3d`.
 
 ### Mesh
@@ -450,6 +452,12 @@ rounded_major = { profile = "rounded",  width_mm = 1.6, height_mm = 1.0 }
 rounded_minor = { profile = "rounded",  width_mm = 1.2, height_mm = 0.7 }
 flat_top      = { profile = "flat_top", width_mm = 2.0, height_mm = 1.5 }
 pointed       = { profile = "pointed",  width_mm = 1.2, height_mm = 1.2 }
+
+[dashes]                            # blocks of dashed lines
+height_mm = 2.0
+width_mm = 2.0
+length_mm = 2.0
+gap_mm = 2.0
 
 [sampler]
 sample_length_mm = 25.0
