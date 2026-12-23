@@ -59,6 +59,17 @@ def resolve_style(name: str, profile: TactileProfile, overrides: dict | None = N
     return LineStyle(name, entry.profile, entry.width_mm, entry.height_mm)
 
 
+def wants_dashed(feature_render: str | None, spec_render: str) -> bool:
+    """Whether a feature asks to be drawn as blocks: its own setting, else the model's."""
+    return (feature_render or spec_render) == "dashed"
+
+
+def draws_dashed(feature_render: str | None, spec_render: str, profile: TactileProfile) -> bool:
+    """Whether a feature is drawn as blocks. A profile with no [dashes] table draws every line
+    solid, and analysis says so, instead of failing the build."""
+    return wants_dashed(feature_render, spec_render) and profile.dashes is not None
+
+
 def dashed(style: LineStyle, profile: TactileProfile) -> LineStyle:
     """The style drawn as blocks: width and height are the profile's block sizes, so analysis
     and description read the sizes that are printed."""

@@ -11,6 +11,7 @@ from tactile_terrain.analyzers.base import (
     Suggestion,
 )
 from tactile_terrain.registry import analyzers
+from tactile_terrain.styles import draws_dashed, wants_dashed
 
 
 class MinWidth:
@@ -26,7 +27,7 @@ class MinWidth:
         floor_h = ctx.profile.min_line_height_mm
 
         def is_dashed(f) -> bool:
-            return (f.line_render or ctx.spec.style.line_render) == "dashed"
+            return draws_dashed(f.line_render, ctx.spec.style.line_render, ctx.profile)
 
         used = sorted({f.style for f in ctx.spec.features if not is_dashed(f)})
         # Dashed lines print the profile's blocks, so those sizes are checked instead.
@@ -34,6 +35,19 @@ class MinWidth:
         if ctx.profile.dashes is not None and any(is_dashed(f) for f in ctx.spec.features):
             checks.append(("dash blocks", ctx.profile.dashes, "dashes", None))
         out = AnalyzerResult()
+        render = ctx.spec.style.line_render
+        if ctx.profile.dashes is None and any(
+            wants_dashed(f.line_render, render) for f in ctx.spec.features
+        ):
+            out.suggestions.append(
+                Suggestion(
+                    "warn",
+                    f"Tactile profile '{ctx.profile.name}' has no [dashes] table, so lines meant "
+                    "to be dashed were drawn solid. Add a [dashes] table to the profile, or set "
+                    "line_render to solid to keep them solid on purpose.",
+                    {"style": {"line_render": "solid"}},
+                )
+            )
         narrowest = None
         for label, entry, table, key in checks:
             narrowest = entry.width_mm if narrowest is None else min(narrowest, entry.width_mm)

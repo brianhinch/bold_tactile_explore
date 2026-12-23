@@ -30,12 +30,39 @@ class Block:
     ux: float  # unit direction along the line
     uy: float
     length_mm: float  # along the line; shorter than the profile's only on a very short line
-    top_mm: float  # level top: ground at the centre plus the block height
+    top_mm: float  # level top: the highest ground under the block plus the block height
 
 
 def _ground(terrain: np.ndarray, grid_mm: float, x: float, y: float) -> float:
     coords = np.array([[y / grid_mm], [x / grid_mm]])
     return float(ndimage.map_coordinates(terrain, coords, order=1, mode="nearest")[0])
+
+
+def _footprint(
+    shape: tuple[int, int],
+    grid_mm: float,
+    b_x: float,
+    b_y: float,
+    ux: float,
+    uy: float,
+    length_mm: float,
+    width_mm: float,
+) -> tuple[slice, slice, np.ndarray] | None:
+    """Grid window around a block and which of its points the block covers."""
+    ny, nx = shape
+    reach = math.hypot(length_mm, width_mm) / 2
+    i0 = max(0, math.ceil((b_x - reach) / grid_mm))
+    i1 = min(nx - 1, math.floor((b_x + reach) / grid_mm))
+    j0 = max(0, math.ceil((b_y - reach) / grid_mm))
+    j1 = min(ny - 1, math.floor((b_y + reach) / grid_mm))
+    if i0 > i1 or j0 > j1:
+        return None
+    xs, ys = np.meshgrid(np.arange(i0, i1 + 1) * grid_mm, np.arange(j0, j1 + 1) * grid_mm)
+    dx, dy = xs - b_x, ys - b_y
+    along = dx * ux + dy * uy
+    across = dy * ux - dx * uy
+    inside = (np.abs(along) <= length_mm / 2) & (np.abs(across) <= width_mm / 2)
+    return slice(j0, j1 + 1), slice(i0, i1 + 1), inside
 
 
 def _direction(part: LineString, at: float, half: float) -> tuple[float, float]:
@@ -75,7 +102,13 @@ def place_blocks(
         for at in centres(part.length, dash):
             p = part.interpolate(at)
             ux, uy = _direction(part, at, length / 2)
-            top = _ground(terrain, grid_mm, p.x, p.y) + dash.height_mm
+            # The top sits height_mm above the highest ground under the block, so on a slope
+            # the uphill end keeps the full height instead of sinking into the terrain.
+            ground = _ground(terrain, grid_mm, p.x, p.y)
+            window = _footprint(terrain.shape, grid_mm, p.x, p.y, ux, uy, length, dash.width_mm)
+            if window is not None and window[2].any():
+                ground = max(ground, float(terrain[window[0], window[1]][window[2]].max()))
+            top = ground + dash.height_mm
             crowded = (
                 bool(len(others))
                 and float(np.min(np.hypot(others[:, 0] - p.x, others[:, 1] - p.y))) < min_sep
@@ -91,24 +124,14 @@ def raise_blocks(
     terrain: np.ndarray, grid_mm: float, blocks: list[Block], width_mm: float
 ) -> np.ndarray:
     """Height above the terrain of every block, as a grid the size of the terrain."""
-    ny, nx = terrain.shape
     raised = np.zeros_like(terrain, dtype=float)
     for b in blocks:
-        reach = math.hypot(b.length_mm, width_mm) / 2
-        i0 = max(0, math.ceil((b.x - reach) / grid_mm))
-        i1 = min(nx - 1, math.floor((b.x + reach) / grid_mm))
-        j0 = max(0, math.ceil((b.y - reach) / grid_mm))
-        j1 = min(ny - 1, math.floor((b.y + reach) / grid_mm))
-        if i0 > i1 or j0 > j1:
+        window = _footprint(terrain.shape, grid_mm, b.x, b.y, b.ux, b.uy, b.length_mm, width_mm)
+        if window is None:
             continue
-        xs, ys = np.meshgrid(np.arange(i0, i1 + 1) * grid_mm, np.arange(j0, j1 + 1) * grid_mm)
-        dx, dy = xs - b.x, ys - b.y
-        along = dx * b.ux + dy * b.uy
-        across = dy * b.ux - dx * b.uy
-        inside = (np.abs(along) <= b.length_mm / 2) & (np.abs(across) <= width_mm / 2)
-        rise = np.where(inside, b.top_mm - terrain[j0 : j1 + 1, i0 : i1 + 1], 0)
-        window = raised[j0 : j1 + 1, i0 : i1 + 1]
-        np.maximum(window, rise, out=window)
+        rows, cols, inside = window
+        rise = np.where(inside, b.top_mm - terrain[rows, cols], 0)
+        np.maximum(raised[rows, cols], rise, out=raised[rows, cols])
     return raised
 
 

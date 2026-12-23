@@ -27,6 +27,7 @@ from tactile_terrain.config import DescribeSettings, PrinterProfile
 from tactile_terrain.pipeline.stages import WATER_TYPES, Heightfield
 from tactile_terrain.providers.names import name_matches
 from tactile_terrain.spec import Spec
+from tactile_terrain.styles import draws_dashed
 from tactile_terrain.tactile.profile import TactileProfile
 
 COMPASS = [
@@ -749,7 +750,7 @@ def legend(m: DescribeInput) -> list[str]:
         seen.append(key)
         entry = m.profile.lines[f.style]
         d = m.profile.dashes
-        if (f.line_render or m.spec.style.line_render) == "dashed" and d is not None:
+        if draws_dashed(f.line_render, m.spec.style.line_render, m.profile):
             text = (
                 f"{_cap(f.type)}: dashed, a row of level-topped blocks {d.length_mm:g} mm long, "
                 f"{d.width_mm:g} mm wide and {d.height_mm:g} mm tall, {d.gap_mm:g} mm apart, "

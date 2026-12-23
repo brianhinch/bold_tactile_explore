@@ -60,7 +60,8 @@ def test_blocks_are_drawn_with_gaps_between_them():
     assert len(result.blocks) == 5
     for b in result.blocks:
         ground = _at(terrain, b.x, b.y)
-        assert _at(z, b.x, b.y) == pytest.approx(ground + DASH.height_mm, abs=1e-6)
+        assert _at(z, b.x, b.y) == pytest.approx(b.top_mm, abs=1e-6)
+        assert b.top_mm >= ground + DASH.height_mm
     # Half way between two blocks is bare ground, and so is just past the block's width.
     assert _at(z, 13.0, 20.0) == pytest.approx(_at(terrain, 13.0, 20.0))
     assert _at(z, 11.0, 21.4) == pytest.approx(_at(terrain, 11.0, 21.4))
@@ -132,7 +133,22 @@ def test_model_height_includes_the_blocks():
     result = compose(terrain, RES, [line], tall)
     (b,) = [b for b in result.blocks if b.x == max(b.x for b in result.blocks)]
     assert result.surface.max() == pytest.approx(b.top_mm)
-    assert b.top_mm == pytest.approx(_at(terrain, b.x, b.y) + 20.0)
+    assert b.top_mm >= _at(terrain, b.x, b.y) + 20.0
+    assert b.top_mm <= _at(terrain, b.x, b.y) + 20.0 + 0.05 * DASH.length_mm
+
+
+def test_blocks_keep_full_height_uphill_on_a_steep_slope():
+    """Review: a level top set from the centre sank the uphill end into a steep slope."""
+    ny, nx = int(40 / RES) + 1, int(60 / RES) + 1
+    terrain = 3.0 + np.mgrid[0:ny, 0:nx][1] * RES  # rises 1 mm per mm along x
+    line = _line([(10, 20), (40, 20)])
+    result = compose(terrain, RES, [line], PROFILE)
+    rise = dashes.raise_blocks(terrain, RES, result.blocks, DASH.width_mm)
+    for b in result.blocks:
+        rows, cols, inside = dashes._footprint(
+            terrain.shape, RES, b.x, b.y, b.ux, b.uy, b.length_mm, DASH.width_mm
+        )
+        assert rise[rows, cols][inside].min() >= DASH.height_mm - 1e-9
 
 
 def test_every_preset_has_dash_sizes():
@@ -195,6 +211,19 @@ def test_min_width_checks_the_dash_blocks():
     (s,) = MinWidth().analyze(ctx).suggestions
     assert "Dashed lines' blocks" in s.message
     assert set(s.patch["style"]["overrides"]) == {"dashes"}
+
+
+def test_a_profile_without_dashes_draws_solid_and_warns():
+    """Review: a full custom profile with no [dashes] used to fail every build."""
+    from tactile_terrain.styles import draws_dashed
+
+    bare = PROFILE.model_copy(update={"dashes": None})
+    assert not draws_dashed(None, DEFAULT_LINE_RENDER, bare)
+    assert draws_dashed(None, DEFAULT_LINE_RENDER, PROFILE)
+    ctx = make_ctx(features=["flat_top"], line_render="dashed")
+    ctx = type(ctx)(**{**ctx.__dict__, "profile": bare})
+    messages = [s.message for s in MinWidth().analyze(ctx).suggestions]
+    assert any("has no [dashes] table" in m for m in messages)
 
 
 # --- one offline build: toggle, undo, describe --------------------------------------------

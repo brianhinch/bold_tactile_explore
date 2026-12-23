@@ -31,7 +31,7 @@ In all, the map has two rivers, three roads and fifteen lifts.
 ## Summary
 
 - Model: wp
-- Footprint: 201.0 mm east-west by 201.2 mm north-south, 59.3 mm tall in total.
+- Footprint: 201.0 mm east-west by 201.2 mm north-south, 59.7 mm tall in total.
 - Scale: 1 mm = 15 m horizontally. Vertical exaggeration: 1.5 times.
 - Mode: terrain. Tactile profile: standard. Printer: louisville-library.
 - Folder: <MODELS>/wp
