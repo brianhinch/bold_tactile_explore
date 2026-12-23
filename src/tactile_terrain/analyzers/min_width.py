@@ -27,7 +27,7 @@ class MinWidth:
         floor_h = ctx.profile.min_line_height_mm
 
         def is_dashed(f) -> bool:
-            return draws_dashed(f.line_render, ctx.spec.style.line_render, ctx.profile)
+            return draws_dashed(f, ctx.spec.style.line_render, ctx.profile)
 
         used = sorted({f.style for f in ctx.spec.features if not is_dashed(f)})
         # Dashed lines print the profile's blocks, so those sizes are checked instead.
@@ -36,9 +36,7 @@ class MinWidth:
             checks.append(("dash blocks", ctx.profile.dashes, "dashes", None))
         out = AnalyzerResult()
         render = ctx.spec.style.line_render
-        if ctx.profile.dashes is None and any(
-            wants_dashed(f.line_render, render) for f in ctx.spec.features
-        ):
+        if ctx.profile.dashes is None and any(wants_dashed(f, render) for f in ctx.spec.features):
             out.suggestions.append(
                 Suggestion(
                     "warn",

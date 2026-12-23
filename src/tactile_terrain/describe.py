@@ -750,7 +750,7 @@ def legend(m: DescribeInput) -> list[str]:
         seen.append(key)
         entry = m.profile.lines[f.style]
         d = m.profile.dashes
-        if draws_dashed(f.line_render, m.spec.style.line_render, m.profile):
+        if draws_dashed(f, m.spec.style.line_render, m.profile):
             text = (
                 f"{_cap(f.type)}: dashed, a row of level-topped blocks {d.length_mm:g} mm long, "
                 f"{d.width_mm:g} mm wide and {d.height_mm:g} mm tall, {d.gap_mm:g} mm apart, "

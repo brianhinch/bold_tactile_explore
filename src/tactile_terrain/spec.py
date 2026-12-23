@@ -65,6 +65,9 @@ class Elevation(_Strict):
 # How raised lines are drawn: a solid ridge, or a row of blocks along the line.
 LineRender = Literal["solid", "dashed"]
 DEFAULT_LINE_RENDER: LineRender = "dashed"
+# Feature types drawn solid unless the feature itself sets line_render: a continuous river
+# reads apart from dashed trails and roads.
+SOLID_BY_DEFAULT = frozenset({"river", "creek"})
 
 
 class Feature(_Strict):

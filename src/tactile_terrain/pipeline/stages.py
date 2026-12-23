@@ -30,7 +30,7 @@ from tactile_terrain.providers.base import ElevationGrid
 from tactile_terrain.providers.cache import using_cache_dir
 from tactile_terrain.registry import elevation_providers, exporters, line_providers
 from tactile_terrain.spec import Spec
-from tactile_terrain.styles import dashed, draws_dashed, resolve_style
+from tactile_terrain.styles import dashed, draws_dashed, resolve_style, wants_dashed
 from tactile_terrain.tactile.profile import apply_overrides, load_profile
 
 EPS = 1e-9  # numerical tolerance when counting grid cells
@@ -228,7 +228,7 @@ def lines(spec: Spec, hf: Heightfield, ctx: Context) -> Heightfield:
     claimed: dict[tuple[str, str], list] = defaultdict(list)  # (provider, type) -> geometry taken
     for feature in spec.features:
         style = resolve_style(feature.style, profile)
-        if draws_dashed(feature.line_render, spec.style.line_render, profile):
+        if draws_dashed(feature, spec.style.line_render, profile):
             style = dashed(style, profile)
         fetched = line_providers.get(feature.provider).fetch(
             _bbox(spec), feature.type, feature.filter
@@ -321,7 +321,7 @@ STAGES: list[Stage] = [
         lambda s, c: [
             [_dump(f) for f in s.features],
             s.style.overrides,
-            s.style.line_render,
+            [wants_dashed(f, s.style.line_render) for f in s.features],  # as drawn
             _dump(load_profile(s.style.tactile_profile)),
         ],
     ),

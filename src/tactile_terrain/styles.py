@@ -10,6 +10,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from tactile_terrain.registry import line_styles
+from tactile_terrain.spec import SOLID_BY_DEFAULT, Feature
 from tactile_terrain.tactile.profile import DashSettings, TactileProfile, apply_overrides
 
 # Printability geometry, not a tactile threshold: see the spec's line feature table.
@@ -59,15 +60,20 @@ def resolve_style(name: str, profile: TactileProfile, overrides: dict | None = N
     return LineStyle(name, entry.profile, entry.width_mm, entry.height_mm)
 
 
-def wants_dashed(feature_render: str | None, spec_render: str) -> bool:
-    """Whether a feature asks to be drawn as blocks: its own setting, else the model's."""
-    return (feature_render or spec_render) == "dashed"
+def wants_dashed(feature: Feature, spec_render: str) -> bool:
+    """Whether a feature asks to be drawn as blocks: its own setting, else solid for rivers and
+    creeks, else the model's setting."""
+    if feature.line_render is not None:
+        return feature.line_render == "dashed"
+    if feature.type in SOLID_BY_DEFAULT:
+        return False
+    return spec_render == "dashed"
 
 
-def draws_dashed(feature_render: str | None, spec_render: str, profile: TactileProfile) -> bool:
+def draws_dashed(feature: Feature, spec_render: str, profile: TactileProfile) -> bool:
     """Whether a feature is drawn as blocks. A profile with no [dashes] table draws every line
     solid, and analysis says so, instead of failing the build."""
-    return wants_dashed(feature_render, spec_render) and profile.dashes is not None
+    return wants_dashed(feature, spec_render) and profile.dashes is not None
 
 
 def dashed(style: LineStyle, profile: TactileProfile) -> LineStyle:

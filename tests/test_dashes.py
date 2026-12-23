@@ -15,8 +15,8 @@ from tactile_terrain import api, dashes
 from tactile_terrain.analyzers.min_width import MinWidth
 from tactile_terrain.compose import PlacedLine, compose
 from tactile_terrain.pipeline import stages
-from tactile_terrain.spec import DEFAULT_LINE_RENDER, Spec, load_spec, save_spec
-from tactile_terrain.styles import dashed, resolve_style
+from tactile_terrain.spec import DEFAULT_LINE_RENDER, Feature, Spec, load_spec, save_spec
+from tactile_terrain.styles import dashed, draws_dashed, resolve_style, wants_dashed
 from tactile_terrain.tactile.profile import DashSettings, load_profile
 
 RES = 0.2
@@ -190,6 +190,18 @@ def test_one_feature_can_be_drawn_solid(tmp_path):
     assert load_spec(tmp_path / "b.json").features[0].line_render == "solid"
 
 
+def test_rivers_and_creeks_are_solid_unless_the_feature_asks_for_dashes():
+    river = {**ROAD, "type": "river", "provider": "nhd"}
+    creek = {**river, "type": "creek"}
+    road = Feature.model_validate(ROAD)
+    assert wants_dashed(road, "dashed")
+    assert not wants_dashed(Feature.model_validate(river), "dashed")
+    assert not wants_dashed(Feature.model_validate(creek), "dashed")
+    assert wants_dashed(Feature.model_validate({**river, "line_render": "dashed"}), "dashed")
+    assert wants_dashed(Feature.model_validate({**river, "line_render": "dashed"}), "solid")
+    assert not wants_dashed(road, "solid")
+
+
 def test_lines_cache_key_changes_with_the_option_and_the_sizes():
     stage = next(s for s in stages.STAGES if s.name == "lines")
     specs = [
@@ -215,11 +227,10 @@ def test_min_width_checks_the_dash_blocks():
 
 def test_a_profile_without_dashes_draws_solid_and_warns():
     """Review: a full custom profile with no [dashes] used to fail every build."""
-    from tactile_terrain.styles import draws_dashed
-
     bare = PROFILE.model_copy(update={"dashes": None})
-    assert not draws_dashed(None, DEFAULT_LINE_RENDER, bare)
-    assert draws_dashed(None, DEFAULT_LINE_RENDER, PROFILE)
+    road = Feature.model_validate(ROAD)
+    assert not draws_dashed(road, DEFAULT_LINE_RENDER, bare)
+    assert draws_dashed(road, DEFAULT_LINE_RENDER, PROFILE)
     ctx = make_ctx(features=["flat_top"], line_render="dashed")
     ctx = type(ctx)(**{**ctx.__dict__, "profile": bare})
     messages = [s.message for s in MinWidth().analyze(ctx).suggestions]

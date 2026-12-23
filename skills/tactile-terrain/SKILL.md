@@ -45,11 +45,13 @@ units on every number; give positions as mm from the south-west corner, north is
 
 ## Dashed or solid lines
 
-Lines are drawn dashed by default: each raised line becomes a row of small raised blocks. The
-block height, width, length and gap come from the tactile profile's `dashes` table. To draw
+Lines are drawn dashed by default: each raised line becomes a row of small raised blocks.
+Rivers and creeks are the exception and stay solid, so water reads apart from dashed trails and
+roads. The block height, width, length and gap come from the tactile profile's `dashes` table. To draw
 solid ridges instead, `update_model` with `{"style": {"line_render": "solid"}}`, and
 `{"style": {"line_render": "dashed"}}` turns dashes back on. Setting
-`"line_render": "solid"` on one feature overrides that for that feature, so roads can be dashed and creeks solid. To change one block size, set it
+a line render on one feature overrides both for that feature: `"solid"` for one solid road,
+or `"dashed"` to draw a river dashed. To change one block size, set it
 under `style.overrides`, for example `{"style": {"overrides": {"dashes": {"height_mm": 1.0}}}}`.
 `describe_model`'s tactile legend says which way the lines are drawn, with the block sizes.
 
